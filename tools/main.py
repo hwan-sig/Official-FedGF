@@ -9,7 +9,8 @@ import numpy as np
 import pandas as pd
 
 sys.path.append("../")  # To use fedlab library
-DATA_ROOT = '/data/'
+# DATA_ROOT = '/data/'
+DATA_ROOT = os.path.join(os.path.dirname(__file__), 'data')
 JSON_PATH = os.path.join(os.path.dirname(__file__), 'json_data')
 torch.manual_seed(0)
 
@@ -23,19 +24,22 @@ from Lib.algorithms import load_algorithms, average
 from Lib.datasets import load_datasets
 from Lib.arg_parser import get_parser
 from Lib.models import get_model
+from Lib.flatness import flatness_discrepancy
 import wandb
 
 # configuration
 args = get_parser()
-c_values = []
 
 if 'debug' in args.wandb_project_name:
     mode = 'disabled'
 else:
     mode = 'online'
 
-wandb.init(project=args.wandb_project_name, mode=mode)
-wandb.config.update(args)
+wandb_config = vars(args).copy()
+if args.alg == 'fedgf':
+    wandb_config.update({'flatness_method': 'l2_projected_gradient_ascent',
+                         'flatness_scope': 'participating_clients'})
+wandb.init(project=args.wandb_project_name, mode=mode, config=wandb_config)
 model = get_model(args)
 
 handler, trainer = load_algorithms(args, model)
@@ -65,6 +69,21 @@ while handler.if_stop is False:
     for pack in uploads:
         handler.load(pack)
 
+    if args.alg == 'fedgf':
+        # The updated c is broadcast to clients in the next round.
+        wandb_dict.update({'c': handler.c, 'c_used': broadcast[2],
+                           'norm_grad': handler.norm_grad})
+
+        if args.flatness_every and handler.round > 0 and handler.round % args.flatness_every == 0:
+            flatness_metrics = flatness_discrepancy(
+                handler.model, [pack[0] for pack in uploads],
+                [train_dataset.get_dataloader(cid) for cid in sampled_clients],
+                rho=args.flatness_rho, steps=args.flatness_steps, seed=args.seed)
+            wandb_dict.update(flatness_metrics)
+            print(f"round {handler.round}, Flatness discrepancy: "
+                  f"{flatness_metrics['flatness_discrepancy']:.6f}, "
+                  f"measurement time: {flatness_metrics['flatness_time']:.2f}s")
+
     FLAG = False
     if (args.avg_test and ((handler.round >= args.com_round - 100) or ((handler.round // eval_every) and (handler.round % eval_every) < 100))) or\
             (handler.round >= args.com_round - 100) or ((handler.round // eval_every) and not handler.round % eval_every):
@@ -91,6 +110,8 @@ while handler.if_stop is False:
 
     if FLAG:
         print(wandb_dict)
+
+    if wandb_dict:
         wandb.log(wandb_dict, step=handler.round)
 
     handler.round += 1
@@ -109,3 +130,4 @@ wandb.log({
     "Val:Max Acc.": round(max(val_accuracy), 2),
     "Val:std": round(np.array(val_accuracy[-100:]).std(), 2),
 })
+wandb.finish()

@@ -12,6 +12,12 @@ def get_parser():
     parser.add_argument("--eval_every", type=int, required=True)
     parser.add_argument("--avg_test", action='store_true')
     parser.add_argument("--save_model", action='store_true')
+    parser.add_argument("--flatness_every", type=int, default=500,
+                        help="FedGF flatness measurement interval; 0 disables it")
+    parser.add_argument("--flatness_steps", type=int, default=1,
+                        help="Sharpness ascent steps; defaults to one SAM perturbation")
+    parser.add_argument("--flatness_rho", type=float, default=None,
+                        help="L2 measurement radius; defaults to --rho")
 
     # dataset distribution
     parser.add_argument("--balance", action='store_true')
@@ -49,4 +55,16 @@ def get_parser():
     parser.add_argument("--g_rho", type=float)
     parser.add_argument("--W", type=int)
 
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.flatness_every < 0:
+        parser.error("--flatness_every must be nonnegative")
+    if args.flatness_steps < 1:
+        parser.error("--flatness_steps must be positive")
+    if args.flatness_rho is not None and args.flatness_rho < 0:
+        parser.error("--flatness_rho must be nonnegative")
+    if args.flatness_rho is None:
+        args.flatness_rho = args.rho
+    if args.alg == "fedgf" and args.flatness_every and (
+            args.flatness_rho is None or args.flatness_rho < 0):
+        parser.error("Flatness measurement requires a nonnegative --rho or --flatness_rho")
+    return args

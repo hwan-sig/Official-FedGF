@@ -1,6 +1,6 @@
 # System file
 *.DS_Store
-
+wandb/
 # Pycharm
 .idea
 
