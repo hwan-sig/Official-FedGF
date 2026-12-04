@@ -12,7 +12,7 @@ We refer to the [FedLab](https://github.com/SMILELab-FL/FedLab) for creating our
 - install conda environment (preferred): `conda env create -f environment.yaml`
 
 ### Weights and Biases
-- The code runs with WANDB. For setting up your profile, we refer you to the [quickstart documentation](https://docs.wandb.ai/quickstart). 
+- Code runs with WANDB. For setting up your profile, we refer you to the [quickstart documentation](https://docs.wandb.ai/quickstart). 
 - WANDB MODE is set to "online" by default.
 - If you set `args.wandb_project_name` as `debug`, WANDB will be 'disabled'.
 - You also can switch to "offline" [Here](https://github.com/hwan-sig/Official-FedGF/blob/main/tools/main.py#L32).
